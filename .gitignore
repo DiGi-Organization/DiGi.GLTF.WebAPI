@@ -416,3 +416,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Secrets, machine settings and generated reports (never committed)
+[Uu]ser [Ff]iles/

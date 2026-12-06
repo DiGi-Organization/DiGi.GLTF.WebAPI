@@ -22,7 +22,54 @@ Domain objects (buildings, GIS entities, analytical models) must be converted in
 - Selection: left click selects a single object; left drag performs a directional marquee (left-to-right window selection with a solid rectangle, right-to-left crossing selection with a dashed rectangle).
 - Integration contract: the engine dispatches `gltf-ready` and `gltf-selectionchanged` (generic object references) events on its container element and exposes a lighting/camera API (`setSun`, `setSunIntensity`, `setAmbientIntensity`, `frameScene`, `clearSelection`, `getUserData`). Consuming applications provide the container and build their own domain UI (for example properties panels) around these events.
 
-Consumers synchronize the module into their static assets at build time (see the `CopyGLTFViewerCore` MSBuild target in `DiGi.GIS.WebAPI.UI`).
+- Lines and points: `LINES` / `POINTS` batches of the batched payload render at their pixel thickness / size (fat
+  lines, round sprites); an object owning several ranges (mesh, edges, points) is one object for pick, highlight,
+  marquee, view-range hiding and properties.
+- `dispose()` releases the viewer (render loop, listeners, canvases, Settings controls, GPU resources) so a host can
+  create a new one in the same container on every load.
+
+### Viewer assets (`wwwroot`)
+
+`DiGi.GLTF.WebAPI` owns the viewer front-end files; they are edited **only here**:
+
+| File | Content |
+|---|---|
+| `wwwroot/js/gltf-viewer-core.js` | The viewer (`GltfViewer`, `GltfStatusTerminal`, `reportStatus`) |
+| `wwwroot/js/gltf-viewer-panels.js` | Host panels around the viewer: `fetchGlb(url, init)`, `initLightingPanel(viewer, ids)`, `fillProperties(viewer, references, panel, hint)`, `fillSceneInfo(panel, rows, note)`, `initSidePanels(ids)`, `initCardFolding(selector)`, `showJsonModal(title, value)` |
+| `wwwroot/css/gltf-viewer.css` | The `.gltf-*` layout of the viewer pages (side panels, resizers, sliders, loading overlay, phone and touch rules) |
+
+A host copies the whole folder into its own `wwwroot` at build time, next to the shared `DiGi.WebAPI` assets
+(`CopyDiGiWebAssets`, `DiGi.WebAPI` README) — an edit made in a copy is overwritten by the next build:
+
+```xml
+<Target Name="CopyGLTFViewerAssets" BeforeTargets="Build">
+  <ItemGroup>
+    <GLTFViewerAsset Include="$(ProjectDir)..\..\DiGi.GLTF.WebAPI\DiGi.GLTF.WebAPI\wwwroot\**\*.*" />
+  </ItemGroup>
+  <Copy SourceFiles="@(GLTFViewerAsset)" DestinationFiles="@(GLTFViewerAsset->'$(ProjectDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+</Target>
+```
+
+The page links `digi-web.css`, then `gltf-viewer.css`, then its own stylesheet, and maps the modules (the panels import
+`json-tree` and `http-refusal` from `DiGi.WebAPI`):
+
+```html
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8/build/index.module.js",
+        "gltf-viewer-core": "/js/gltf-viewer-core.js",
+        "gltf-viewer-panels": "/js/gltf-viewer-panels.js",
+        "json-tree": "/js/json-tree.js",
+        "http-refusal": "/js/http-refusal.js"
+    }
+}
+</script>
+```
+
+`DiGi.GIS.WebAPI.UI` still copies only the core (its `CopyGLTFViewerCore` target) until it switches to these assets.
 
 ## Dependencies
 
