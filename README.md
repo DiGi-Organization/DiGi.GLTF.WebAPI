@@ -69,7 +69,8 @@ The page links `digi-web.css`, then `gltf-viewer.css`, then its own stylesheet, 
 </script>
 ```
 
-`DiGi.GIS.WebAPI.UI` still copies only the core (its `CopyGLTFViewerCore` target) until it switches to these assets.
+Consumers: `DiGi.GIS.WebAPI.UI` and `DiGi.WebAPI.UI`. Commit an owner change here and the refreshed copy in each of
+them (rebuild the consumer first).
 
 ## Dependencies
 
