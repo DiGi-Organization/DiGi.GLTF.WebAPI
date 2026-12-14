@@ -36,7 +36,11 @@ Domain objects (buildings, GIS entities, analytical models) must be converted in
 |---|---|
 | `wwwroot/js/gltf-viewer-core.js` | The viewer (`GltfViewer`, `GltfStatusTerminal`, `reportStatus`) |
 | `wwwroot/js/gltf-viewer-panels.js` | Host panels around the viewer: `fetchGlb(url, init)`, `initLightingPanel(viewer, ids)`, `fillProperties(viewer, references, panel, hint)`, `fillSceneInfo(panel, rows, note)`, `initSidePanels(ids)`, `initCardFolding(selector)`, `showJsonModal(title, value)` |
-| `wwwroot/css/gltf-viewer.css` | The `.gltf-*` layout of the viewer pages (side panels, resizers, sliders, loading overlay, phone and touch rules) |
+| `wwwroot/js/gltf-edit-core.js` | Edit mode engine: `EditDocument` (View3D JSON, undo/redo), `EditService` (the `view3d/edit/*` endpoints), `CommandRegistry`, `CommandRunner`, `createEditSession(...)` |
+| `wwwroot/js/gltf-edit-commands.js` | Every edit command (Create, Modify, query/view tools) and `createEditRegistry()` |
+| `wwwroot/js/gltf-edit-panels.js` | `initEditPanels(...)`: the Create and Modify icon panels with flyouts |
+| `wwwroot/js/gltf-edit-icons.js` | The command icons (`editIcon(name)`, inline SVG) |
+| `wwwroot/css/gltf-viewer.css` | The `.gltf-*` layout of the viewer pages (side panels, resizers, sliders, loading overlay, phone and touch rules, edit panels and snap marker) |
 
 A host copies the whole folder into its own `wwwroot` at build time, next to the shared `DiGi.WebAPI` assets
 (`CopyDiGiWebAssets`, `DiGi.WebAPI` README) — an edit made in a copy is overwritten by the next build:
@@ -71,6 +75,46 @@ The page links `digi-web.css`, then `gltf-viewer.css`, then its own stylesheet, 
 
 Consumers: `DiGi.GIS.WebAPI.UI` and `DiGi.WebAPI.UI`. Commit an owner change here and the refreshed copy in each of
 them (rebuild the consumer first).
+
+### Edit mode (`gltf-edit-*.js`)
+
+A host page turns a viewer into a Rhino-like editor of DiGi geometry (DiGi.GLTF.WebAPI#3). It needs the six
+`view3d/edit` endpoints (`document`, `glb`, `create`, `move`, `rotate`, `boolean`; `View3DEditController` in
+`DiGi.WebAPI.UI`), passed as `data-edit-*-url` attributes of the viewer container, and four more import-map entries:
+
+```html
+"gltf-edit-core": "/js/gltf-edit-core.js",
+"gltf-edit-commands": "/js/gltf-edit-commands.js",
+"gltf-edit-panels": "/js/gltf-edit-panels.js",
+"gltf-edit-icons": "/js/gltf-edit-icons.js"
+```
+
+```js
+GltfStatusTerminal.attach(container, { commandLine: true });          // the status terminal becomes the command line
+const viewer = new GltfViewer(container, {}, null);                    // an empty scene; the session redraws it
+const registry = createEditRegistry();
+const session = createEditSession({ viewer, container, service: EditService.fromDataset(container), registry });
+initEditPanels({ createElementId: 'edit-create', modifyElementId: 'edit-modify', registry, runner: session.runner });
+session.document.setView3D(view3D); await session.render(); session.applyViewState(view3D);   // load a View3D
+```
+
+- **Document:** the browser keeps the View3D JSON (`session.document`); every command posts to the server (the
+  DiGi.Geometry kernel runs there) and commits one undo step; the scene is redrawn through `view3d/edit/glb` with
+  `viewer.loadGlb(buffer, { preserveView: true })`, so camera, lighting and selection stay.
+- **Interaction:** a command starts from a panel button or the command line (typing anywhere in the view goes there;
+  an empty Enter repeats the last command); Enter or right-click finishes a step, Esc cancels; options are clickable
+  chips. Points: click (snaps End, Mid, Vertex, Grid), or type `x,y[,z]` (work plane), `w x,y,z` (world), `@dx,dy[,dz]`
+  (relative), `d<a` (polar, degrees) or a bare number (distance lock); Ortho with F8 or Shift. Ctrl+Z / Ctrl+Y, Delete.
+- **Planes:** the active work plane (picked from a planar face or a Plane object, three points, or the document
+  coordinate system) and the document coordinate system are drawn as red/green/blue axes, the work plane with a grid.
+- **Agent tools:** `session.listTools()` returns every command with a tool name in the Anthropic tool format
+  (`{ name, description, input_schema }`); `session.runTool(name, input)` runs it without the UI and returns
+  `{ ok, result }` or `{ ok: false, error }`. `objectIds` default to the selection and `workPlane` to the active one;
+  points are world `[x, y, z]` arrays, angles degrees.
+- **Viewer API used by the edit mode** (`gltf-viewer-core.js`): `loadGlb(buffer, { preserveView })` (resolves once the
+  scene is in place), `getCameraState`/`setCameraState`, `worldToScene`/`worldToScreen`/`getPointerRay`, `pickSurface`,
+  `selectReferences`/`getSelectedReferences`/`getReferences`, `getObjectSnapPoints`, `createObjectGhost`,
+  `overlay` (a group drawn above the model) and `setInteractionHandler`.
 
 ## Dependencies
 
